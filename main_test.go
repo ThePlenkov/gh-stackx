@@ -731,3 +731,51 @@ func TestSplitConfigList(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigInitForceJSON(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(".gh-stackx.json", []byte(`{"submit":{"open":true}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	target, err := configInitTarget(true)
+	if err != nil {
+		t.Fatalf("configInitTarget: %v", err)
+	}
+	if target != ".gh-stackx.json" {
+		t.Fatalf("target = %q, want .gh-stackx.json", target)
+	}
+	if err := writeConfigInitTemplate(target); err != nil {
+		t.Fatalf("writeConfigInitTemplate: %v", err)
+	}
+	cfg, path, err := loadConfig()
+	if err != nil {
+		t.Fatalf("loadConfig after force init: %v", err)
+	}
+	if path != ".gh-stackx.json" {
+		t.Errorf("loadConfig path = %q, want .gh-stackx.json", path)
+	}
+	if cfg == nil {
+		t.Error("loadConfig returned nil config")
+	}
+}
+
+func TestWriteConfigRefusesSymlink(t *testing.T) {
+	t.Chdir(t.TempDir())
+	victim := filepath.Join(t.TempDir(), "victim.yaml")
+	if err := os.WriteFile(victim, []byte("original\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, ".gh-stackx.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeConfig(".gh-stackx.yaml", &Config{}); err == nil {
+		t.Fatal("writeConfig through symlink: expected error, got nil")
+	}
+	data, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "original\n" {
+		t.Errorf("victim file was overwritten: %q", data)
+	}
+}

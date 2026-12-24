@@ -147,7 +147,7 @@ Supported keys:
 - `sync.remote`
 - `merge.squash`, `merge.rebase`, `merge.no-delete-branch`, `merge.admin`, `merge.auto`
 
-Boolean values accept `true`/`false`, `yes`/`no`, `on`/`off`, `1`/`0`, or `unset` to clear a value.
+With `config set`, boolean values accept `true`/`false`, `yes`/`no`, `on`/`off`, `1`/`0`, or `unset` to clear a value. In JSON config files, booleans must be unquoted JSON `true` or `false` — string spellings like `"on"` fail to parse.
 Command-line flags always override config values.
 
 ## Title and body generation

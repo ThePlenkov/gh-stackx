@@ -689,6 +689,8 @@ func cmdSubmit(args []string) {
 				errors++
 				continue
 			}
+			fmt.Printf("Created PR #%d for %s -> %s\n", pr.Number, br.Name, base)
+			infos[br.Name] = branchPRInfo{pr: pr, repo: prRepo, host: prHost}
 			if useAPI {
 				editArgs := prEditMetadataArgs(cfg)
 				if len(editArgs) > 0 {
@@ -696,12 +698,9 @@ func cmdSubmit(args []string) {
 					if err := runGhWithErr(editArgs...); err != nil {
 						fmt.Fprintf(os.Stderr, "Failed to apply labels/reviewers/assignees to PR #%d: %v\n", pr.Number, err)
 						errors++
-						continue
 					}
 				}
 			}
-			fmt.Printf("Created PR #%d for %s -> %s\n", pr.Number, br.Name, base)
-			infos[br.Name] = branchPRInfo{pr: pr, repo: prRepo, host: prHost}
 		}
 	}
 
@@ -1012,6 +1011,9 @@ func marshalConfig(cfg *Config, path string) ([]byte, error) {
 }
 
 func writeConfig(path string, cfg *Config) error {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing to write through symlinked config file %s", path)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
@@ -1222,6 +1224,17 @@ func configInitTarget(force bool) (string, error) {
 	return ".gh-stackx.yaml", nil
 }
 
+func writeConfigInitTemplate(path string) error {
+	if strings.EqualFold(filepath.Ext(path), ".json") {
+		data, err := marshalConfig(&Config{}, path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(path, data, 0644)
+	}
+	return os.WriteFile(path, []byte(defaultConfigYAML), 0644)
+}
+
 func cmdConfigInit(args []string) {
 	fs := pflag.NewFlagSet("config init", pflag.ExitOnError)
 	force := fs.Bool("force", false, "Overwrite an existing config file.")
@@ -1234,7 +1247,7 @@ func cmdConfigInit(args []string) {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
-	if err := os.WriteFile(target, []byte(defaultConfigYAML), 0644); err != nil {
+	if err := writeConfigInitTemplate(target); err != nil {
 		fmt.Fprintf(os.Stderr, "failed to write %s: %v\n", target, err)
 		os.Exit(1)
 	}
