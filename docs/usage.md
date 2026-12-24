@@ -147,7 +147,7 @@ Supported keys:
 - `sync.remote`
 - `merge.squash`, `merge.rebase`, `merge.no-delete-branch`, `merge.admin`, `merge.auto`
 
-Boolean values accept `true`/`false`, `yes`/`no`, `1`/`0`, or `unset` to clear a value.
+Boolean values accept `true`/`false`, `yes`/`no`, `on`/`off`, `1`/`0`, or `unset` to clear a value.
 Command-line flags always override config values.
 
 ## Title and body generation

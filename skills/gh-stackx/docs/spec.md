@@ -11,7 +11,7 @@ This document describes the behavior of `gh-stackx` in enough detail that anothe
 | Command | Implemented by | Behavior |
 | --- | --- | --- |
 | `init`, `add`, `view`, `up`, `down`, `top`, `bottom`, `trunk`, `checkout` | `github/gh-stack` | Pass through unchanged. |
-| `config` | `gh-stackx` | Manage `.gh-stackx.{yaml,yml,json}` config. `config init` creates a local template; `config get/set` read and write individual keys. |
+| `config` | `gh-stackx` | Manage `.gh-stackx.{yaml,yml,json}` config. `config init` creates a local template (refuses if `.gh-stackx.yaml`, `.gh-stackx.yml`, or `.gh-stackx.json` already exists; `config init --force` overwrites the existing file at its own path); `config get/set` read and write individual keys. |
 | `submit` | `gh-stackx` | Push the stack, then create or update PRs bottom-up with the correct `--base` and `--head`. Draft by default unless config or `--open` says otherwise. |
 | `sync` | `gh-stackx` | Run `gh stack sync`, then ensure every open PR has the correct base via `gh pr edit --base`. |
 | `merge` | `gh-stackx` | Merge PRs from top to bottom using `gh pr merge`. Config or flags choose merge method, branch deletion, admin merge, and auto-merge. |

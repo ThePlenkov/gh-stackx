@@ -503,6 +503,10 @@ func cmdSubmit(args []string) {
 	applySubmitConfig(cfg, fs, open, draft, auto, remote)
 	extraArgs := submitCreateExtraArgs(cfg)
 
+	if *open && *draft {
+		fmt.Fprintln(os.Stderr, "error: submit.open and submit.draft are mutually exclusive; set only one of them")
+		os.Exit(1)
+	}
 	if *draft {
 		*open = false
 	}
@@ -684,6 +688,17 @@ func cmdSubmit(args []string) {
 				fmt.Fprintf(os.Stderr, "Created PR for %s but could not find it to update the body\n", br.Name)
 				errors++
 				continue
+			}
+			if useAPI {
+				editArgs := prEditMetadataArgs(cfg)
+				if len(editArgs) > 0 {
+					editArgs = append([]string{"pr", "edit", strconv.Itoa(pr.Number), "--repo", repoWithHost(prHost, prRepo)}, editArgs...)
+					if err := runGhWithErr(editArgs...); err != nil {
+						fmt.Fprintf(os.Stderr, "Failed to apply labels/reviewers/assignees to PR #%d: %v\n", pr.Number, err)
+						errors++
+						continue
+					}
+				}
 			}
 			fmt.Printf("Created PR #%d for %s -> %s\n", pr.Number, br.Name, base)
 			infos[br.Name] = branchPRInfo{pr: pr, repo: prRepo, host: prHost}
@@ -1022,6 +1037,20 @@ func parseBoolPtr(s string) (*bool, error) {
 	}
 }
 
+func splitConfigList(value string) []string {
+	if value == "" {
+		return nil
+	}
+	parts := strings.Split(value, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func setConfigValue(cfg *Config, key, value string) error {
 	parts := strings.SplitN(key, ".", 2)
 	if len(parts) != 2 {
@@ -1047,23 +1076,11 @@ func setConfigValue(cfg *Config, key, value string) error {
 		case "remote":
 			cfg.Submit.Remote = value
 		case "labels":
-			if value == "" {
-				cfg.Submit.Labels = nil
-			} else {
-				cfg.Submit.Labels = strings.Split(value, ",")
-			}
+			cfg.Submit.Labels = splitConfigList(value)
 		case "reviewers":
-			if value == "" {
-				cfg.Submit.Reviewers = nil
-			} else {
-				cfg.Submit.Reviewers = strings.Split(value, ",")
-			}
+			cfg.Submit.Reviewers = splitConfigList(value)
 		case "assignees":
-			if value == "" {
-				cfg.Submit.Assignees = nil
-			} else {
-				cfg.Submit.Assignees = strings.Split(value, ",")
-			}
+			cfg.Submit.Assignees = splitConfigList(value)
 		default:
 			return fmt.Errorf("unknown submit config key %q", field)
 		}
@@ -1193,6 +1210,18 @@ func cmdConfig(args []string) {
 	}
 }
 
+func configInitTarget(force bool) (string, error) {
+	for _, candidate := range []string{".gh-stackx.yaml", ".gh-stackx.yml", ".gh-stackx.json"} {
+		if _, err := os.Stat(candidate); err == nil {
+			if !force {
+				return "", fmt.Errorf("%s already exists; use --force to overwrite", candidate)
+			}
+			return candidate, nil
+		}
+	}
+	return ".gh-stackx.yaml", nil
+}
+
 func cmdConfigInit(args []string) {
 	fs := pflag.NewFlagSet("config init", pflag.ExitOnError)
 	force := fs.Bool("force", false, "Overwrite an existing config file.")
@@ -1200,23 +1229,23 @@ func cmdConfigInit(args []string) {
 		fmt.Fprintf(os.Stderr, "failed to parse flags: %v\n", err)
 		os.Exit(1)
 	}
-	const defaultConfigPath = ".gh-stackx.yaml"
-	if _, err := os.Stat(defaultConfigPath); err == nil && !*force {
-		fmt.Fprintf(os.Stderr, "error: %s already exists; use --force to overwrite\n", defaultConfigPath)
+	target, err := configInitTarget(*force)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
-	if err := os.WriteFile(defaultConfigPath, []byte(defaultConfigYAML), 0644); err != nil {
-		fmt.Fprintf(os.Stderr, "failed to write %s: %v\n", defaultConfigPath, err)
+	if err := os.WriteFile(target, []byte(defaultConfigYAML), 0644); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to write %s: %v\n", target, err)
 		os.Exit(1)
 	}
-	fmt.Println("Created", defaultConfigPath)
+	fmt.Println("Created", target)
 }
 
 func cmdConfigShow(cfg *Config, path string) {
 	if path == "" {
 		fmt.Println("# No gh-stackx config file found; using CLI defaults only.")
 	} else {
-		fmt.Printf("# Effective config from %s\n", path)
+		fmt.Printf("# Configured values from %s (unset keys fall back to CLI defaults)\n", path)
 	}
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
@@ -1263,6 +1292,23 @@ func cmdConfigSet(args []string) {
 		os.Exit(1)
 	}
 	fmt.Printf("Set %s = %s in %s\n", key, value, path)
+}
+
+func prEditMetadataArgs(cfg *Config) []string {
+	if cfg == nil {
+		return nil
+	}
+	var args []string
+	for _, l := range cfg.Submit.Labels {
+		args = append(args, "--add-label", l)
+	}
+	for _, r := range cfg.Submit.Reviewers {
+		args = append(args, "--add-reviewer", r)
+	}
+	for _, a := range cfg.Submit.Assignees {
+		args = append(args, "--add-assignee", a)
+	}
+	return args
 }
 
 func submitCreateExtraArgs(cfg *Config) []string {

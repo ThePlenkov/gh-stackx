@@ -61,7 +61,9 @@ gh stackx add feature/ui
 
 ### Configuration
 
-`gh-stackx` reads `.gh-stackx.{yaml,yml,json}` or `~/.config/gh-stackx/config.{yaml,yml,json}`.
+`gh-stackx` reads `.gh-stackx.{yaml,yml,json}`, `~/.config/gh-stackx/config.{yaml,yml,json}`, or the legacy `~/.gh-stackx.{yaml,yml,json}` paths.
+
+Supported keys: `submit.open`, `submit.draft`, `submit.auto`, `submit.remote`, `submit.labels`, `submit.reviewers`, `submit.assignees`, `sync.remote`, `merge.squash`, `merge.rebase`, `merge.no-delete-branch`, `merge.admin`, `merge.auto`. See [the configuration contract](docs/spec.md) for details.
 
 ```bash
 gh stackx config init

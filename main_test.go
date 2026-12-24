@@ -447,7 +447,7 @@ func TestSetAndGetConfigValue(t *testing.T) {
 	if !ok || got != "bug,feature" {
 		t.Errorf("getConfigValue(submit.labels) = (%q, %v), want (bug,feature, true)", got, ok)
 	}
-	got, ok = getConfigValue(cfg, "submit.missing")
+	_, ok = getConfigValue(cfg, "submit.missing")
 	if ok {
 		t.Errorf("getConfigValue(submit.missing) unexpectedly found")
 	}
@@ -665,6 +665,69 @@ func TestCmdConfigInit(t *testing.T) {
 	for _, want := range []string{"submit:", "merge:", "# remote:"} {
 		if !strings.Contains(content, want) {
 			t.Errorf("created config missing %q\n%s", want, content)
+		}
+	}
+}
+
+func TestConfigInitTarget(t *testing.T) {
+	t.Run("no existing file returns yaml default", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		got, err := configInitTarget(false)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got != ".gh-stackx.yaml" {
+			t.Errorf("configInitTarget = %q, want .gh-stackx.yaml", got)
+		}
+	})
+	for _, name := range []string{".gh-stackx.yaml", ".gh-stackx.yml", ".gh-stackx.json"} {
+		t.Run("existing "+name+" rejected without force", func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := os.WriteFile(name, []byte("submit: {}\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := configInitTarget(false); err == nil {
+				t.Errorf("configInitTarget(false) with existing %s: expected error, got nil", name)
+			}
+		})
+		t.Run("existing "+name+" overwritten with force", func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := os.WriteFile(name, []byte("submit: {}\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			got, err := configInitTarget(true)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != name {
+				t.Errorf("configInitTarget(true) = %q, want %q", got, name)
+			}
+		})
+	}
+}
+
+func TestSplitConfigList(t *testing.T) {
+	tests := []struct {
+		in   string
+		want []string
+	}{
+		{"", nil},
+		{"bug,feature", []string{"bug", "feature"}},
+		{"bug, feature ,  docs", []string{"bug", "feature", "docs"}},
+		{" , ", nil},
+		{"single", []string{"single"}},
+	}
+	for _, tt := range tests {
+		got := splitConfigList(tt.in)
+		if len(got) != len(tt.want) {
+			t.Errorf("splitConfigList(%q) = %v, want %v", tt.in, got, tt.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != tt.want[i] {
+				t.Errorf("splitConfigList(%q) = %v, want %v", tt.in, got, tt.want)
+				break
+			}
 		}
 	}
 }
